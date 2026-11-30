@@ -45,7 +45,7 @@
                 pnpm build
 
                 echo ":: TS format check"
-                pnpm fmt:check
+                pnpm fmt --check
 
                 echo ":: Lint"
                 pnpm lint --deny-warnings
