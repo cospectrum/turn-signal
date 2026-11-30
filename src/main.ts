@@ -1,60 +1,72 @@
 import "./style.css";
-import heroImg from "./assets/hero.png";
-import typescriptLogo from "./assets/typescript.svg";
-import viteLogo from "./assets/vite.svg";
-import { setupCounter } from "./counter.ts";
+import { initialState, NO_INPUT, TICK_RATE, type Input, type State } from "./game/state.ts";
+import { step } from "./game/step.ts";
+import { combineInputs, createKeyboardInput, createTouchInput } from "./input.ts";
+import { startLoop } from "./loop.ts";
+import { createRenderer } from "./render/renderer.ts";
 
-document.querySelector<HTMLDivElement>("#app")!.innerHTML = `
-<section id="center">
-  <div class="hero">
-    <img src="${heroImg}" class="base" width="170" height="179">
-    <img src="${typescriptLogo}" class="framework" alt="TypeScript logo"/>
-    <img src="${viteLogo}" class="vite" alt="Vite logo" />
-  </div>
-  <div>
-    <h1>Get started</h1>
-    <p>Edit <code>src/main.ts</code> and save to test <code>HMR</code></p>
-  </div>
-  <button id="counter" type="button" class="counter"></button>
-</section>
+const canvas = document.querySelector<HTMLCanvasElement>("#screen")!;
+const touchControls = document.querySelector<HTMLElement>("#touch-controls")!;
 
-<div class="ticks"></div>
+// Show on-screen controls on touch devices, and switch to whatever the player last used.
+let controls: "keyboard" | "touch" = matchMedia("(pointer: coarse)").matches ? "touch" : "keyboard";
+const setControls = (next: typeof controls) => {
+  controls = next;
+  touchControls.hidden = next !== "touch";
+};
+setControls(controls);
+window.addEventListener("pointerdown", (event) => {
+  if (event.pointerType === "touch") setControls("touch");
+});
+window.addEventListener("keydown", () => setControls("keyboard"));
 
-<section id="next-steps">
-  <div id="docs">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#documentation-icon"></use></svg>
-    <h2>Documentation</h2>
-    <p>Your questions, answered</p>
-    <ul>
-      <li>
-        <a href="https://vite.dev/" target="_blank">
-          <img class="logo" src="${viteLogo}" alt="" />
-          Explore Vite
-        </a>
-      </li>
-      <li>
-        <a href="https://www.typescriptlang.org" target="_blank">
-          <img class="button-icon" src="${typescriptLogo}" alt="">
-          Learn more
-        </a>
-      </li>
-    </ul>
-  </div>
-  <div id="social">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#social-icon"></use></svg>
-    <h2>Connect with us</h2>
-    <p>Join the Vite community</p>
-    <ul>
-      <li><a href="https://github.com/vitejs/vite" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#github-icon"></use></svg>GitHub</a></li>
-      <li><a href="https://chat.vite.dev/" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#discord-icon"></use></svg>Discord</a></li>
-      <li><a href="https://x.com/vite_js" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#x-icon"></use></svg>X.com</a></li>
-      <li><a href="https://bsky.app/profile/vite.dev" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#bluesky-icon"></use></svg>Bluesky</a></li>
-    </ul>
-  </div>
-</section>
+const renderer = createRenderer(canvas, { controls: () => controls });
+const input = combineInputs(createKeyboardInput(window), createTouchInput(touchControls));
 
-<div class="ticks"></div>
-<section id="spacer"></section>
-`;
+let state: State = initialState(Date.now());
+let paused = false;
+/** When set, used instead of the player's input (for scripted play in dev). */
+let inputOverride: Input | null = null;
 
-setupCounter(document.querySelector<HTMLButtonElement>("#counter")!);
+startLoop(
+  1000 / TICK_RATE,
+  () => {
+    if (paused) return;
+    state = step(state, inputOverride ?? input.read());
+  },
+  () => renderer.draw(state),
+);
+
+// Dev-only handle for tests and agents: inspect and drive the game from the
+// browser console or Playwright. Stripped from production builds.
+if (import.meta.env.DEV) {
+  const game = {
+    get state() {
+      return state;
+    },
+    set state(next: State) {
+      state = next;
+    },
+    /** Stop the real-time loop, e.g. before stepping manually. */
+    pause() {
+      paused = true;
+    },
+    resume() {
+      paused = false;
+    },
+    /** Hold these inputs instead of the player's. Pass null to give control back. */
+    setInput(input: Partial<Input> | null) {
+      inputOverride = input && { ...NO_INPUT, ...input };
+    },
+    /** Advance exactly `ticks` ticks with the given input, regardless of the loop. */
+    step(ticks = 1, input: Partial<Input> = {}) {
+      for (let i = 0; i < ticks; i++) state = step(state, { ...NO_INPUT, ...input });
+      renderer.draw(state);
+      return state;
+    },
+    reset(seed = 1) {
+      state = initialState(seed);
+    },
+  };
+  Object.assign(window, { game });
+}

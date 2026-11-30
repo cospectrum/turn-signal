@@ -44,6 +44,9 @@
                 echo ":: Type check and build"
                 pnpm build
 
+                echo ":: Test"
+                pnpm test --run
+
                 echo ":: TS format check"
                 pnpm fmt --check
 

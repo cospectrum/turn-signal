@@ -31,6 +31,9 @@ jobs:
       - name: Type check and build
         run: nix develop --no-update-lock-file -c pnpm build
 
+      - name: Test
+        run: nix develop --no-update-lock-file -c pnpm test --run
+
       - name: TS format check
         run: nix develop --no-update-lock-file -c pnpm fmt --check
 
