@@ -16,6 +16,8 @@ Autofix:
 
 ```sh
 pnpm install     # sync pnpm-lock.yaml with package.json
+pnpm fmt         # format TS, CSS, JSON, Markdown, YAML
+pnpm lint --fix  # fix lint problems where possible
 nix fmt          # format Nix files
 ```
 

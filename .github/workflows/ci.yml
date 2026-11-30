@@ -31,5 +31,11 @@ jobs:
       - name: Type check and build
         run: nix develop --no-update-lock-file -c pnpm build
 
+      - name: TS format check
+        run: nix develop --no-update-lock-file -c pnpm fmt:check
+
+      - name: Lint
+        run: nix develop --no-update-lock-file -c pnpm lint --deny-warnings
+
       - name: Nix format check
         run: nix fmt --no-update-lock-file -- --ci
